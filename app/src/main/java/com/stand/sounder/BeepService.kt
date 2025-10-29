@@ -11,10 +11,11 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class BeepService : Service() {
     private val binder = LocalBinder()
-    private var mediaPlayer: MediaPlayer? = null
+    private val mediaPlayerQueue = ConcurrentLinkedQueue<MediaPlayer>()
 
     inner class LocalBinder : Binder() {
         fun getService(): BeepService = this@BeepService
@@ -30,7 +31,7 @@ class BeepService : Service() {
     }
 
     private fun playBeep() {
-        mediaPlayer = MediaPlayer().apply {
+        var mediaPlayer = MediaPlayer().apply {
             val file = BeepManager.getPublicBeepFile(this@BeepService)
             if(!file.exists()) return
             setDataSource(file.absolutePath)
@@ -38,10 +39,11 @@ class BeepService : Service() {
             prepareAsync()
             setOnPreparedListener { start() }
         }
+        mediaPlayerQueue.add(mediaPlayer)
     }
 
     override fun onDestroy() {
-        mediaPlayer?.release()
+        mediaPlayerQueue.poll()?.release()
         super.onDestroy()
     }
 
@@ -51,7 +53,7 @@ class BeepService : Service() {
             val channel = NotificationChannel(
                 channelId,
                 "Beep Service",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_MIN
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
